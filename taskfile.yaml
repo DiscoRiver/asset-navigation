@@ -1,0 +1,265 @@
+---
+# https://taskfile.dev/#/
+version: "3"
+
+vars:
+  GOLANGCI_LINT_VER: v1.61.0
+  MOCKERY_VER: v2.46.0
+  GO_VERSION: 1.23.3
+  GOIMPORTS_VER: v0.24.0
+  ALPINE_VER: 3.20.2
+  ADDLICENSE_VER: v1.0.0
+  COVER_PROFILE: ./.coverage/cover.out
+  CERTIFICATE_PATH: ./docker/certs
+
+env:
+  GOBIN: "{{.ROOT_DIR | default .PWD}}/bin"
+
+dotenv:
+  - ".env"
+  - ".env.private"
+
+tasks:
+  all:
+    desc: |
+      Generate the code, run all checks.
+          It will clean up docker-compose.
+    deps: [prepare]
+    cmds:
+      - task: generate
+      - task: lint
+      - task: check:pre-commit
+      - task: govulncheck
+
+  lint:
+    desc: "Lint the code"
+    cmds:
+      - docker run --rm
+        --network none
+        --volume "{{.ROOT_DIR | default .PWD}}:/app:ro"
+        --workdir /app
+        golangci/golangci-lint:{{.GOLANGCI_LINT_VER}}
+        golangci-lint run ./...
+    sources:
+      - ./**/*.go
+      - .golangci.yml
+
+  vendor:
+    desc: |
+      Tidy the vendor dependencies.
+
+          Run `source ./scripts/private.bash` to make Go work with private
+          repositories outside Taskfile.
+    cmds:
+      - go mod tidy
+      - go mod vendor
+    sources:
+      - go.mod
+    generates:
+      - vendor/**
+    method: none
+
+  prepare:
+    desc: Prepare for the first use.
+    cmds:
+      - task: vendor
+      - task: prepare:env
+      - task: prepare:pre-commit
+
+  prepare:env:
+    desc: Create .env from .env.example
+    cmds:
+      - cp .env.example .env
+    status:
+      - test -f .env
+
+  prepare:pre-commit:
+    desc: Preapre pre-commit git hooks.
+    cmds:
+      - pre-commit install
+        --allow-missing-config
+        -t pre-commit
+        -t pre-push
+        -t prepare-commit-msg
+        -t post-merge
+        -t post-checkout
+
+  check:pre-commit:
+    desc: Run pre-commit checks for all files.
+    cmds:
+      - pre-commit run --all-files
+
+  docs:
+    desc: Generate documentation for this file.
+    cmds:
+      - docker run
+        --rm
+        --volume "{{.ROOT_DIR | default .PWD}}:/app"
+        --workdir /app
+        golang:{{.GO_VERSION}}
+        bash /app/scripts/taskfile.sh > ./docs/taskfile.md
+
+    docs:links:
+      desc: Generate documentation for this file.
+      cmds:
+        - docker run
+          --rm
+          --network none
+          --volume "{{.ROOT_DIR | default .PWD}}:/app"
+          --workdir /app
+          alpine:{{.ALPINE_VER}}
+          sh /app/scripts/links.sh > ./docs/links.md
+
+  generate:
+    desc: Generate everything.
+    cmds:
+      - cmd: mkdir -p ./bin
+      - task: docs
+      - task: generate:mocks
+      - task: generate:env
+
+  generate:env:
+    desc: Generate .env.example file from config structs
+    cmds:
+      - go run tools/confgen/main.go
+    sources:
+      - internal/util/config/config.go
+    generates:
+      - .env.example
+
+  generate:mocks:
+    desc: Generate mocks by mockery.
+    env:
+      MOCKERY_VER: "{{.MOCKERY_VER}}"
+    cmds:
+      - task: generate:mocks:infra
+      - task: format:imports
+
+  generate:copyright:
+    desc: Add Copyright header to sources files in internal and cmd folders
+    cmds:
+      - docker run
+        --rm
+        --read-only
+        --network none
+        --platform linux/amd64
+        --volume {{.ROOT_DIR | default .PWD}}:/src
+        --workdir /src
+        ghcr.io/google/addlicense:{{.ADDLICENSE_VER}}
+        -ignore "**/*.sql"
+        -ignore "**/*.html"
+        -f "./copyright.txt"
+        ./internal ./cmd
+
+  build:
+    desc: Build the application.
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - task: build:asset-navigation
+
+  build:asset-navigation:
+    internal: true
+    vars:
+      TARGET_SERVER_PATH: '{{default "./bin/asset-navigation" .TARGET_SERVER_PATH}}'
+    cmds:
+      - go build
+        -ldflags="-X 'main.Environment={{default "production" .ENVIRONMENT}}'"
+        -o "{{.TARGET_SERVER_PATH}}"
+        ./cmd/asset-navigation/*.go
+
+  run:
+    desc: Run the application in Docker.
+    deps: [docker:up]
+    cmds:
+      - docker compose -p asset-navigation -f docker/compose.yml exec -it asset-navigation go run ./cmd/asset-navigation
+
+  purge:
+    desc: Down all dependencies in docker.
+    cmds:
+      - docker compose -p asset-navigation -f docker/compose.yml down --remove-orphans
+
+  down:
+    desc: An alias to `task purge`.
+    deps: [purge]
+
+  generate:mocks:infra:
+    internal: true
+    env:
+      MOCKERY_VER: "{{.MOCKERY_VER}}"
+    cmds:
+      - bash ./scripts/mockery.bash
+        --dir ./internal/infra
+        --recursive=true
+        --unroll-variadic=False
+        --name ".*"
+        --outpkg inframocks
+        --output ./internal/infra/inframocks
+    sources:
+      - ./internal/infra/**
+    generates:
+      - ./internal/infra/inframocks/*
+    method: checksum
+
+  install:goimports:
+    cmds:
+      - go install golang.org/x/tools/cmd/goimports@{{.GOIMPORTS_VER}}
+    status:
+      - test -f $GOBIN/goimports
+
+  format:imports:
+    desc: Format golang imports.
+    deps: [ "install:goimports" ]
+    vars:
+      LOCAL: github.com/discoriver/asset-navigation
+    cmds:
+      - $GOBIN/goimports -w -local {{.LOCAL}} -format-only ./cmd
+      - $GOBIN/goimports -w -local {{.LOCAL}} -format-only ./internal
+
+  govulncheck:
+    desc: |
+      Run govulncheck. It reports known vulnerabilities that affect Go code.
+      It uses static analysis of source code or a binary's symbol table
+      to narrow down reports to only those that could affect the application.
+    cmds:
+      - docker run
+        --rm
+        --volume "{{.ROOT_DIR | default .PWD}}:/app"
+        --workdir /app
+        golang:{{.GO_VERSION}}
+        bash /app/scripts/govulncheck.sh
+
+  test:
+    desc: Run all application tests.
+    vars:
+      COVER_EXCLUDE_PACKAGES: vendor|utiltest
+      COVER_PROFILE_TEMPORARY: "{{.COVER_PROFILE}}.tmp"
+    env:
+      SKIP_INTEGRATION: "{{.SKIP_INTEGRATION}}"
+    cmds:
+      - mkdir -p ./.coverage
+      - go test
+        -parallel 4
+        -covermode=atomic
+        -coverpkg=./...
+        -coverprofile="{{.COVER_PROFILE}}"
+        -race
+        -timeout 20m
+        ./...
+      - cp "{{.COVER_PROFILE}}" "{{.COVER_PROFILE_TEMPORARY}}"
+      - defer: rm "{{.COVER_PROFILE_TEMPORARY}}" || true
+      - grep -Ev "{{.COVER_EXCLUDE_PACKAGES}}" "{{.COVER_PROFILE_TEMPORARY}}" > "{{.COVER_PROFILE}}"
+      - go tool cover -func "{{.COVER_PROFILE}}" | grep --color=never "total:"
+    sources:
+      - ./**/*.go
+
+  test:up:
+    desc: Run tests in Docker environment
+    deps: [ docker:up ]
+    cmds:
+      - docker compose -p asset-navigation -f docker/compose.yml exec -it asset-navigation ./scripts/test-coverage.sh
+
+  docker:up:
+    desc: Start Docker containers
+    cmds:
+      - docker compose -p asset-navigation -f docker/compose.yml up -d

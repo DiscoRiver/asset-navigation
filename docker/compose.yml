@@ -1,0 +1,11 @@
+services:
+  asset-navigation:
+    image: golang:1.24
+    restart: "no"
+    tty: true
+    env_file:
+      - ../.env
+    volumes:
+      - ../:/src/:ro
+      - ../.coverage:/src/.coverage:rw
+    working_dir: /src

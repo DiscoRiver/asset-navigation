@@ -1,0 +1,108 @@
+run:
+  timeout: 5m
+  modules-download-mode: vendor
+
+linters-settings:
+  testifylint:
+    enable:
+      - bool-compare
+      - compares
+      - empty
+      - error-is-as
+      - error-nil
+      - expected-actual
+      - float-compare
+      - len
+      - suite-dont-use-pkg
+      - suite-extra-assert-call
+  exhaustruct:
+    include:
+      - "\\..*Essentials"
+  forbidigo:
+    forbid:
+      - ".*errors\\.Wrap.*"
+      - ".*errors\\.WithMessage.*"
+      - "^(print|println)\\(.*$"
+      - "fmt\\.Print.*"
+      - "\\.es\\.Optional\\.[^G].*[^)](# you must use getter)?$"
+  goimports:
+    local-prefixes: "github.com/discoriver/asset-navigation"
+  wsl:
+    # Controls if you're allowed to cuddle multiple declarations.
+    allow-cuddle-declarations: true
+  tagliatelle:
+    case:
+      rules:
+        json: snake
+  revive:
+    rules:
+      - name: file-header
+        arguments:
+          [
+            "Copyright © 2024-present DiscoRiver. All Rights Reserved.",
+          ]
+      - name: blank-imports
+      - name: context-as-argument
+      - name: dot-imports
+      - name: error-return
+      - name: error-strings
+      - name: error-naming
+      - name: exported
+      - name: if-return
+      - name: increment-decrement
+      - name: var-naming
+      - name: package-comments
+      - name: range
+      - name: receiver-naming
+      - name: indent-error-flow
+      - name: empty-block
+      - name: superfluous-else
+      - name: unreachable-code
+      - name: redefines-builtin-id
+      # The following rules are ignored due to a performance problem:
+      # Follow: https://github.com/golangci/golangci-lint/issues/2997
+      # - name: context-keys-type
+      # - name: var-declaration
+      # - name: time-naming
+      # - name: unexported-return
+      # - name: errorf
+
+linters:
+  enable-all: true
+  disable:
+    - funlen # Tool for detection of long functions.
+    - gci # Check imports order. We use goimports instead.
+    - wrapcheck # Checks that errors returned from external packages are wrapped.
+    - varnamelen # It denies vars like: x, y, c, ...
+    - testpackage # Force to use "*_test" package name.
+    - exhaustive # Check exhaustiveness of enum switch statements.
+    - gomnd # An analyzer to detect magic numbers. It is going crazy on x += 1.
+    - gomoddirectives # Allow replacements.
+    - nonamedreturns # Named returns improve readability, so disable this linter.
+    # Next linters are disabled because of go1.18.
+    # Check their fixes in the next versions of golangci-lint.
+    - bodyclose
+    - wastedassign
+    - tparallel
+    - sqlclosecheck
+    - rowserrcheck
+    - noctx
+    - nilerr
+    - contextcheck
+    - nolintlint
+    - interfacebloat
+    - errorlint
+    - musttag
+    - zerologlint
+    - testifylint
+    - depguard
+    - tagalign
+    - goconst
+    - wsl
+    - spancheck
+    - perfsprint
+    - dupl
+    - execinquery # Deprecated.
+    - mnd
+    - ireturn
+    - exportloopref # Deprecated.
