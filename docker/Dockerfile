@@ -19,4 +19,4 @@ RUN apt update && apt install ca-certificates -y && apt clean
 COPY --from=builder /go/bin/task /go/bin/task
 COPY --from=builder /build/asset-navigation /asset-navigation
 
-CMD [ "/layered-skeleton" ]
+CMD [ "/asset-navigation" ]
