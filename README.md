@@ -1,3 +1,7 @@
+# Important Considerations
+
+- The cmd/mars-rover-challenge which process user input is very basic and is likely to not work correctly. I focused on providing input via unit tests so I did not spend time on the user-input, but it is there.
+
 # Mars Rover Navigation System
 A Go implementation of a navigation system for controlling rovers on Mars. This system allows multiple rovers to navigate a rectangular plateau while maintaining safe boundaries and executing command sequences.
 
