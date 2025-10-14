@@ -45,9 +45,9 @@ LMLMLMLMM
 MMRMMRMRRM
 ```
 
-To run the program:
+To run the program (not recommended):
 ```
-go run cmd/rover/rover.go
+go run cmd/mars-rover-challenge/main.go
 ```
 
 ### Commands
