@@ -19,14 +19,55 @@ type Rotatable interface {
 	TurnRight()
 }
 
-// Movable represents anything that can move
-type Movable interface {
+// GroundMovable represents anything that can move
+type GroundMovable interface {
 	Move() error
 }
 
-// Asset combines all the capabilities needed for a navigable asset
+/*
+Adding an additional axis (z) is an exponential challenge. Some initial questions;
+
+- Can the drone move with an elevation of zero? i.e can it act as a ground asset?
+- Altitude is a new boundary?
+- Atmospheric interference to stability is a larger factor?
+
+Firstly we'd need to abstract asset types, something like this;
+
+
+type AssetType interface {
+	GroundAsset | AirAsset
+}
+
+type Navigator[T AssetType] struct {
+	asset T
+}
+
+func NewNavigator[T AssetType](asset T) *Navigator[T] {
+	return &Navigator[T]{
+		asset: asset,
+	}
+}
+
+This kind of generic composition
+*/
+
+// GroundAsset combines all the capabilities needed for a navigable asset
 type Asset interface {
 	Positionable
 	Rotatable
-	Movable
+	GroundMovable
+}
+
+// This is an example of how an air asset would be defined.
+type AirMovable interface {
+	AirMove() error
+	Ascend() error
+	Descend() error
+	GetAltitude() int
+}
+
+type AirAsset interface {
+	Positionable
+	Rotatable
+	AirMovable
 }
